@@ -467,13 +467,29 @@ def build_marketing_sellers(url, H):
     these GCs is 'Aaruni Vaidya' (and Sargunpreet's is 'Aakash A') — so scope is
     defined by GC membership, NOT GM. Writes committed mb/marketingSellers.json."""
     def pull(cid):
+        """Retry a card pull, and SAY WHICH CARD when it finally gives up.
+
+        The bare message used to be "[marketingSellers] FAILED: HTTP Error 400" with no
+        card id, which is unactionable — on 2026-12-02 the job failed three times in a row
+        and the log could not tell us whether 11011 or 7753 was at fault (all five cards
+        answered fine from a laptop minutes later). Also surfaces Metabase's response body,
+        which carries the real reason (quota, concurrent-query limit, timeout).
+        """
+        last = None
         for attempt in range(4):
             try:
                 return req(f"{url}/api/card/{cid}/query/json", 'POST', {}, H)
             except Exception as e:
                 last = e
+                body = ""
+                try:
+                    body = e.read().decode()[:300]       # HTTPError carries the reason
+                except Exception:
+                    pass
+                print(f"[marketingSellers] card {cid} attempt {attempt + 1}/4 failed: {e}"
+                      + (f" · {body}" if body else ""))
                 time.sleep(2 + attempt * 3)
-        raise last
+        raise RuntimeError(f"card {cid} failed after 4 attempts: {last}")
     try:
         pnl_rows = pull(11011)   # last-3-week spend + pnl (the active universe)
         map_rows = pull(7753)    # GC / GM / KAE mapping (org-wide, 72k rows)
