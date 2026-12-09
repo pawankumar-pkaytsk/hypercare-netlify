@@ -1,30 +1,8 @@
 {
-  "generatedAt": "2026-12-08T15:36:05.548Z",
+  "generatedAt": "2026-12-09T18:00:01.337Z",
   "sources": {
-    "callingEvents": {
-      "bytes": 25006742,
-      "events": 142406
-    },
-    "calling": {
-      "bytes": 6034704
-    },
-    "tasks": {
-      "bytes": 11936113
-    },
-    "troubleshoot": {
-      "bytes": 15783500
-    },
-    "chatReply": {
-      "bytes": 1340786
-    },
-    "unassignment": {
-      "bytes": 2796675
-    },
-    "dailyARR": {
-      "bytes": 38880848
-    },
     "gcv3Dump": {
-      "bytes": 8935845
+      "bytes": 8934920
     }
   }
 }
