@@ -1,36 +1,36 @@
 {
-  "generatedAt": "2026-12-21T12:01:01.790Z",
+  "generatedAt": "2026-12-22T11:45:55.140Z",
   "sources": {
     "callingEvents": {
-      "bytes": 17148093,
-      "events": 98363
+      "bytes": 16729840,
+      "events": 96430
     },
     "calling": {
-      "bytes": 4019127
+      "bytes": 3954086
     },
     "tasks": {
-      "bytes": 7642990
+      "bytes": 8249665
     },
     "troubleshoot": {
-      "bytes": 16432511
+      "bytes": 16837796
     },
     "chatReply": {
-      "bytes": 1366406
+      "bytes": 1367320
     },
     "unassignment": {
-      "bytes": 3085704
+      "bytes": 3095737
     },
     "dailyARR": {
-      "bytes": 39738504
+      "bytes": 39800811
     },
     "experimental": {
-      "bytes": 61669
+      "bytes": 61750
     },
     "gcv3Dump": {
-      "bytes": 8829648
+      "bytes": 8829912
     },
     "dailyMetrics": {
-      "bytes": 14549485
+      "bytes": 14461330
     }
   }
 }
