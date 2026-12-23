@@ -3100,7 +3100,7 @@ const SHEETS_FAILED_PLACEHOLDER = /^FILL_IN_/;
 // Bumped on every push so the UI can show which build the user is actually
 // running. If this string doesn't match the latest deploy, the browser is
 // serving a cached/older version.
-const BUILD_VERSION = "2026-11-28 · Seller View: two clear counts — spending yesterday and spending today";
+const BUILD_VERSION = "2026-12-23 · Bucket Health: 6K spend filters (last 7 days + last full week)";
 // Optional convenience: persist file IDs to localStorage so you don't have to
 // edit the file every redeploy. If a value is set in localStorage it takes
 // precedence over the hard-coded one above. See window.hcSetSheetId() helper.
@@ -3173,6 +3173,11 @@ const SESSION_TTL_MS = 3 * 60 * 60 * 1000;
 const TS_SPEND_THRESHOLD = 3000;
 const TS_DAYS_THRESHOLD = 7;
 const SPEND_THRESHOLD = 3540;
+// Owner request 2026-12-23: a higher "real spender" bar for Bucket Health, on top of
+// the 3,540 one. Deliberately a round 6,000 rather than a GST-grossed figure — the
+// owner asked for "6k", and SPEND_THRESHOLD (3540 = 3000 x 1.18) already covers the
+// grossed case. Used ONLY by the two 6K spend filters, never by the PNL buckets.
+const SPEND_6K_MIN = 6000;
 const ACTIVE_DAYS = 45;
 // Roster as of 2026-08-31. Removed: Aaruni Vaidya (GM, never a working GC),
 // Dev Vashisth (left the org), Sadiya Rajgoli (moved teams). All three had already
@@ -5773,6 +5778,40 @@ const SPEND_FILTERS = {
   // rather than "still needs doing". Threshold stays at the owner's 3,000.
   "🛠 TS Eligible (same as TS To-Do)": s => (s.spend_7d || 0) > TS_ELIGIBLE_MIN
     && (s.ts_days_since == null || s.ts_days_since > TS_DAYS_THRESHOLD),
+  // Owner request 2026-12-23: "how many sellers have crossed 6k spend in the week".
+  // TWO filters on purpose, because "the week" has two legitimate readings here and they
+  // answer different questions:
+  //   * last 7 days  — card 10189's rolling window ending ~yesterday. The LIVE number:
+  //                    "who is at 6k+ right now". Only moves on the daily full refresh.
+  //   * last full wk — card 11011's w1 column (spend_w20), a COMPLETED ISO week whose real
+  //                    label is in DATA.week_labels[0]. The settled number, and the one
+  //                    consistent with every PNL bucket above (they all key off spend_w20).
+  // Neither needs a PNL, so both belong here rather than in BUCKETS. Expect the two counts
+  // to differ — that is the windows disagreeing, not a bug.
+  "💰 6K Spenders (last 7 days)": s => (s.spend_7d || 0) > SPEND_6K_MIN,
+  "💰 6K Spenders (last full week)": s => s.spend_w20 != null && s.spend_w20 > SPEND_6K_MIN,
+};
+// Per-filter provenance line for the Bucket Health header. Each spend filter reads a
+// DIFFERENT column, so the single hardcoded "trailing-7-day" sentence this replaced became
+// actively misleading the moment a week-column filter was added.
+const SPEND_FILTER_NOTES = {
+  "💸 3K Spenders (active)": c =>
+    `Trailing-7-day spend comes from card 10189 (the same figure Troubleshoot Compliance uses);
+     ${c.noSpend7d} seller${c.noSpend7d === 1 ? ' has' : 's have'} no 7-day record and count as not eligible.
+     &ldquo;Active&rdquo; additionally requires yesterday&rsquo;s spend &gt; ₹1.`,
+  "🛠 TS Eligible (same as TS To-Do)": c =>
+    `Trailing-7-day spend &gt; ₹${fmtNum(TS_ELIGIBLE_MIN)} (card 10189) <b>and</b> no troubleshoot in the last
+     ${TS_DAYS_THRESHOLD} days — the same rule as GM Pending TS View, so the two lists always agree.
+     ${c.noSpend7d} seller${c.noSpend7d === 1 ? ' has' : 's have'} no 7-day record and count as not eligible.`,
+  "💰 6K Spenders (last 7 days)": c =>
+    `Sellers whose <b>trailing-7-day</b> spend is above ₹${fmtNum(SPEND_6K_MIN)} (card 10189, window ending yesterday).
+     This is the live &ldquo;who is at 6k+ right now&rdquo; number and it moves every day.
+     ${c.noSpend7d} seller${c.noSpend7d === 1 ? ' has' : 's have'} no 7-day record and count as not eligible.`,
+  "💰 6K Spenders (last full week)": c =>
+    `Sellers who spent more than ₹${fmtNum(SPEND_6K_MIN)} in <b>${c.weekLabel}</b> — the last completed ISO week, from
+     card 11011&rsquo;s w1 column. This is the settled weekly number and uses the same spend column as every PNL bucket
+     above, so it will not match the 7-day figure. ${c.noWeekSpend} seller${c.noWeekSpend === 1 ? ' has' : 's have'}
+     no card-11011 record for that week and count as not eligible.`,
 };
 const BUCKETS = {
   ">-30":          s => s.pnl_w20 != null && s.pnl_w20 > -30 && s.spend_w20 != null && s.spend_w20 > SPEND_THRESHOLD,
@@ -5898,6 +5937,7 @@ function renderBucketHealth() {
   for (const [k, fn] of Object.entries(BUCKETS)) counts[k] = all.filter(fn).length;
   for (const [k, fn] of Object.entries(SPEND_FILTERS)) counts[k] = roster.filter(fn).length;
   const noSpend7d = roster.filter(s => s.spend_7d == null).length;
+  const noWeekSpend = roster.filter(s => s.spend_w20 == null).length;
   const dd = ["__all__",">-30",">-20","Potential Hit","Objective Hit","Subjective Hit","Missed Hit",
               ...Object.keys(SPEND_FILTERS)]
     .map(k => `<option value="${k}"${activeBucketFilter===k?' selected':''}>${k === '__all__' ? 'All sellers with a PNL' : k}  (${counts[k]})</option>`).join('');
@@ -5918,13 +5958,13 @@ function renderBucketHealth() {
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
         <label style="font-size:12px;color:#475569;font-weight:600;">Bucket filter:</label>
         <select id="bucket-filter" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:13px;font-weight:600;color:#0f172a;cursor:pointer;">${dd}</select>
-        <span style="font-size:11px;color:#94a3b8;">All thresholds use Spend &gt; ${SPEND_THRESHOLD}.</span>
+        <span style="font-size:11px;color:#94a3b8;">PNL buckets use Spend &gt; ${fmtNum(SPEND_THRESHOLD)}; the 💰 filters use &gt; ${fmtNum(SPEND_6K_MIN)}.</span>
       </div>
       <p style="color:#64748b;font-size:11px;margin:0 0 10px 0;line-height:1.6;">
         ${isSpendFilter
           ? `<b>Spend filter — runs over all ${roster.length} assigned sellers</b>, not just those with a PNL, because spend
-             eligibility doesn't need one. Trailing-7-day spend comes from card 10189 (same figure Troubleshoot Compliance uses);
-             ${noSpend7d} seller${noSpend7d === 1 ? ' has' : 's have'} no 7-day record and count as not eligible.`
+             eligibility doesn't need one.
+             ${(SPEND_FILTER_NOTES[activeBucketFilter] || (() => ''))({ noSpend7d, noWeekSpend, weekLabel: wL[0] })}`
           : `<b>Why this differs from Seller View:</b> Seller View lists all <b>${roster.length}</b> assigned sellers.
              Bucket Health can only assess the <b>${all.length}</b> with a week-1 PNL —
              ${noPnl} have no card-11011 PNL record in the last 3 ISO weeks, and ${zeroPnl} show exactly 0% (spend present, PNL not computed).
